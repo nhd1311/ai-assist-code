@@ -1,0 +1,77 @@
+# =============================================================
+# Pipeline Configuration — Agentic CI/CD
+# Cấu hình squads, agents, ngưỡng điểm, và ignore paths
+# =============================================================
+
+project:
+  name: "Welosoft Demo Project"
+  language: "python"
+  framework: "fastapi"
+
+# ── Tổ chức Squads ──────────────────────────────────────────
+squads:
+  brain:
+    name: "The Brain — Điều phối & Phân tích ngữ cảnh"
+    agents: ["orchestrator_agent", "requirement_specialist"]
+
+  technical:
+    name: "Technical Testing Squad"
+    agents: ["code_review_agent", "security_scout_agent", "performance_architect_agent"]
+    parallel: true   # Chạy song song trong squad
+
+  experience:
+    name: "Experience & Business Squad"
+    agents: ["functional_uat_agent", "compatibility_ui_agent"]
+    parallel: true
+
+  gatekeeper:
+    name: "The Gatekeeper — Kiểm định chất lượng"
+    agents: ["qa_reviewer_agent"]
+
+# ── Bật/tắt từng agent ─────────────────────────────────────
+enabled_agents:
+  orchestrator_agent: true
+  requirement_specialist: true
+  code_review_agent: true
+  security_scout_agent: true
+  performance_architect_agent: true
+  functional_uat_agent: true
+  compatibility_ui_agent: true
+  qa_reviewer_agent: true          # KHÔNG NÊN TẮT — Gatekeeper
+
+# ── Ngưỡng điểm tối thiểu để PASS (thang 0-10) ────────────
+thresholds:
+  code_review: 7.0
+  security: 8.0                    # Bảo mật yêu cầu cao nhất
+  performance: 6.0
+  functional_uat: 7.0
+  compatibility_ui: 6.0
+  overall: 7.0
+
+# ── File/thư mục bỏ qua ────────────────────────────────────
+ignore_paths:
+  - "*.md"
+  - "*.txt"
+  - ".env*"
+  - "requirements*.txt"
+  - "package-lock.json"
+  - "yarn.lock"
+  - "__pycache__/*"
+  - "*.pyc"
+  - "node_modules/*"
+  - ".git/*"
+  - "tests/fixtures/*"
+  - "migrations/*"
+
+# ── Cấu hình tools ─────────────────────────────────────────
+tools:
+  linter:
+    python: "flake8"
+    javascript: "npx eslint"
+  test_runner:
+    python: "pytest --tb=short -q"
+    javascript: "npm test"
+  sast:
+    command: "semgrep --config auto --json"
+  playwright:
+    command: "npx playwright test --reporter=json"

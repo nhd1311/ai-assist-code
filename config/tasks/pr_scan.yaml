@@ -1,0 +1,257 @@
+# =============================================================
+# Task Definitions — Luồng kiểm thử PR
+#
+# Thứ tự thực thi:
+#   SQUAD 1 (Brain)     → requirement_specialist (trích xuất rules)
+#   SQUAD 2 (Technical) → code_review + security_scout + performance (song song)
+#   SQUAD 3 (Experience)→ functional_uat + compatibility_ui (song song)
+#   SQUAD 4 (Gatekeeper)→ qa_reviewer (kiểm định chéo)
+#   FINAL               → orchestrator (quyết định Merge/Block)
+# =============================================================
+
+tasks:
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # SQUAD 1: THE BRAIN
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  - agent_key: "requirement_specialist"
+    skill_file: "requirement_specialist_skill.md"
+    squad: "brain"
+    description: |
+      Đọc file đặc tả hệ thống và PR description, chuyển đổi thành bộ quy tắc nghiệp vụ.
+
+      {context}
+
+      Yêu cầu:
+      1. Trích xuất User Role, Action, Expected Outcome từ spec
+      2. Map logic theo cấu trúc Given-When-Then
+      3. Gán mỗi rule một RULE_ID duy nhất (VD: RULE_AUTH_01)
+      4. Nếu spec mơ hồ, đánh dấu rule đó là AMBIGUOUS — không tự đoán
+      5. Xuất kết quả dưới dạng business_rules.json
+
+    expected_output: |
+      JSON hợp lệ chứa danh sách rules:
+      {
+        "rules": [
+          {
+            "rule_id": "RULE_XXX_01",
+            "description": "...",
+            "given": "...",
+            "when": "...",
+            "then": "...",
+            "status": "DEFINED | AMBIGUOUS"
+          }
+        ],
+        "ambiguous_points": ["..."]
+      }
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # SQUAD 2: TECHNICAL TESTING (chạy song song)
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  - agent_key: "code_review_agent"
+    skill_file: "code_review_skill.md"
+    squad: "technical"
+    depends_on:
+      - "requirement_specialist"
+    description: |
+      Phân tích code thay đổi: chạy linter, chạy test, đo coverage.
+
+      {context}
+
+      Yêu cầu:
+      1. Chạy linter (flake8/eslint) qua tool bash_runner — PHẢI có stdout
+      2. Chạy test runner (pytest/npm test) — PHẢI có stdout
+      3. Đọc các file trong git diff, xác định hàm bị ảnh hưởng
+      4. Đánh giá coverage nếu có report
+      5. KHÔNG được kết luận Pass nếu thiếu log stdout từ test runner
+
+    expected_output: |
+      JSON theo format claude.md với agent = "code_review_agent".
+      BẮT BUỘC đính kèm field "evidence" chứa trích xuất stdout/stderr.
+
+  - agent_key: "security_scout_agent"
+    skill_file: "security_scout_skill.md"
+    squad: "technical"
+    depends_on:
+      - "requirement_specialist"
+    description: |
+      Quét bảo mật SAST trên code thay đổi.
+
+      {context}
+
+      Yêu cầu:
+      1. Quét hardcoded secrets (API keys, passwords, tokens) bằng regex
+      2. Chạy SAST tool (semgrep) nếu có — PHẢI có stdout
+      3. Kiểm tra dependency vulnerabilities nếu có thay đổi package.json/requirements.txt
+      4. Phân loại lỗ hổng theo severity và mã CWE
+      5. Mọi secret lộ trong source = CRITICAL, Fail ngay
+
+    expected_output: |
+      JSON theo format claude.md với agent = "security_scout_agent".
+      BẮT BUỘC đính kèm field "evidence" chứa dòng code vi phạm hoặc log SAST.
+
+  - agent_key: "performance_architect_agent"
+    skill_file: "performance_architect_skill.md"
+    squad: "technical"
+    depends_on:
+      - "requirement_specialist"
+    description: |
+      Phân tích hiệu năng: Big O, N+1 query, vòng lặp nguy hiểm.
+
+      {context}
+
+      Yêu cầu:
+      1. Quét git diff tìm pattern rủi ro: nested loops, ORM query trong vòng lặp
+      2. Phân tích tĩnh Big O cho các hàm thay đổi
+      3. Cảnh báo vòng lặp vô tận (while true thiếu break)
+      4. Phát hiện N+1 query, thiếu pagination, thiếu connection pool
+      5. KHÔNG giả định quy mô dữ liệu — O(n²) luôn cần cảnh báo
+
+    expected_output: |
+      JSON theo format claude.md với agent = "performance_architect_agent".
+      Mỗi issue phải ghi rõ tên hàm và Big O ước tính.
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # SQUAD 3: EXPERIENCE & BUSINESS (chạy song song)
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  - agent_key: "functional_uat_agent"
+    skill_file: "functional_uat_skill.md"
+    squad: "experience"
+    depends_on:
+      - "requirement_specialist"
+    description: |
+      Đối chiếu logic code với business_rules.json.
+
+      {context}
+
+      Yêu cầu:
+      1. Đọc từng RULE_ID từ kết quả Requirement Specialist
+      2. Tìm code thực thi tương ứng trong diff
+      3. Dry-run: mô phỏng input → trace luồng code → kiểm tra output
+      4. Lập bảng Mapping: RULE_ID → file/function → PASS/FAIL
+      5. Rule thiếu implementation = FAIL + ghi "Missing Implementation"
+      6. KHÔNG chấp nhận "tên hàm đúng nghiệp vụ = Pass"
+
+    expected_output: |
+      JSON theo format claude.md với agent = "functional_uat_agent".
+      BẮT BUỘC có field "rule_mapping" là mảng:
+      [{"rule_id": "...", "mapped_to": "file:function", "dry_run": "Input→Output", "status": "PASS|FAIL"}]
+
+  - agent_key: "compatibility_ui_agent"
+    skill_file: "compatibility_ui_skill.md"
+    squad: "experience"
+    depends_on:
+      - "requirement_specialist"
+    description: |
+      Kiểm tra tương thích giao diện và Visual Regression.
+
+      {context}
+
+      Yêu cầu:
+      1. Chạy Playwright/Selenium tests nếu có qua tool bash_runner
+      2. Kiểm tra DOM tree snapshot, so sánh với baseline
+      3. Đọc log console trình duyệt ảo — bắt lỗi JS runtime
+      4. Kiểm tra Accessibility (color contrast, z-index, display:none)
+      5. Nếu diff KHÔNG chứa file front-end → skip với note "No frontend changes"
+
+    expected_output: |
+      JSON theo format claude.md với agent = "compatibility_ui_agent".
+      Đính kèm "evidence" là log từ Playwright/browser console hoặc ghi "No frontend changes".
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # SQUAD 4: THE GATEKEEPER
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  - agent_key: "qa_reviewer_agent"
+    skill_file: "qa_reviewer_skill.md"
+    squad: "gatekeeper"
+    depends_on:
+      - "code_review_agent"
+      - "security_scout_agent"
+      - "performance_architect_agent"
+      - "functional_uat_agent"
+      - "compatibility_ui_agent"
+    description: |
+      Kiểm định chéo toàn bộ báo cáo. Bạn là Thẩm phán độc lập.
+
+      Yêu cầu:
+      1. Lặp qua từng kết luận Pass/Fail của 5 Agent trước
+      2. Kiểm tra BẰNG CHỨNG: mỗi Pass phải có log/stdout/JSON đính kèm
+      3. Pass mà thiếu bằng chứng → LẬT NGƯỢC thành Fail
+      4. Cross-check mâu thuẫn giữa các agents
+      5. 1 Agent Fail = toàn bộ PR Fail (quyền phủ quyết)
+      6. KHÔNG phải thư ký tóm tắt — là KIỂM TOÁN VIÊN
+
+    expected_output: |
+      Báo cáo QA_Audit_Report chứa:
+      {
+        "agent": "qa_reviewer_agent",
+        "verdict": "QA_APPROVED | QA_REJECTED",
+        "agent_audits": [
+          {
+            "agent_name": "...",
+            "original_status": "PASS|FAIL",
+            "evidence_found": true|false,
+            "final_status": "CONFIRMED|OVERTURNED",
+            "reason": "..."
+          }
+        ],
+        "cross_check_conflicts": ["..."],
+        "summary": "..."
+      }
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # FINAL: ORCHESTRATOR (quyết định cuối cùng)
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  - agent_key: "orchestrator_agent"
+    skill_file: "orchestrator_skill.md"
+    squad: "brain"
+    depends_on:
+      - "qa_reviewer_agent"
+    description: |
+      Tổng hợp và ra quyết định cuối cùng dựa trên báo cáo QA Reviewer.
+
+      Ngưỡng điểm:
+      - Code Review: >= {thresholds[code_review]}
+      - Security: >= {thresholds[security]}
+      - Performance: >= {thresholds[performance]}
+      - Functional/UAT: >= {thresholds[functional_uat]}
+      - Compatibility/UI: >= {thresholds[compatibility_ui]}
+      - Overall: >= {thresholds[overall]}
+
+      Quy tắc:
+      1. KHÔNG merge nếu chưa có cờ QA_APPROVED từ QA Reviewer
+      2. Bất kỳ agent Fail hoặc timeout → BLOCK (Exit 1)
+      3. Chỉ cho phép Merge (Exit 0) khi QA_APPROVED + tất cả ngưỡng đạt
+
+    expected_output: |
+      Final report với dòng cuối cùng:
+      DECISION: PASS hoặc DECISION: FAIL
+
+      === FINAL REVIEW REPORT ===
+      Project: <name>
+      Decision: PASS ✓ | FAIL ✗
+
+      SQUAD RESULTS:
+      ┌────────────────────────────┬───────┬──────────┬─────────────┐
+      │ Agent                      │ Score │ Status   │ QA Verified │
+      ├────────────────────────────┼───────┼──────────┼─────────────┤
+      │ Code Review & Unit Test    │ X.X   │ PASS     │ CONFIRMED   │
+      │ Security Scout             │ X.X   │ FAIL     │ CONFIRMED   │
+      │ Performance Architect      │ X.X   │ PASS     │ CONFIRMED   │
+      │ Functional & UAT           │ X.X   │ PASS     │ OVERTURNED  │
+      │ Compatibility & UI         │ X.X   │ PASS     │ CONFIRMED   │
+      ├────────────────────────────┼───────┼──────────┼─────────────┤
+      │ QA Reviewer Verdict        │  —    │ APPROVED │      —      │
+      │ OVERALL                    │ X.X   │ PASS     │      —      │
+      └────────────────────────────┴───────┴──────────┴─────────────┘
+
+      CRITICAL ISSUES:
+      1. [file:line] — description — suggestion
+
+      DECISION: PASS | FAIL
+      REASON: <lý do>

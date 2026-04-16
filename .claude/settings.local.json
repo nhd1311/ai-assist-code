@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/Scripts/python.exe -c \"import crewai; print\\('crewai:', crewai.__version__\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import anthropic; print\\('anthropic:', anthropic.__version__\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import rich; print\\('rich:', rich.__version__\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import yaml; print\\('pyyaml: ok'\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import dotenv; print\\('dotenv: ok'\\)\")",
+      "Bash(.venv/Scripts/python.exe -c \"import rich; print\\('rich: ok'\\)\")",
+      "Bash(.venv/Scripts/python.exe -m pytest tests/test_agents.py -v)"
+    ]
+  }
+}
