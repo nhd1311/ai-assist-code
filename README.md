@@ -85,7 +85,7 @@ agentic_cicd_project/
 │   ├── tasks/
 │   │   └── pr_scan.yaml             # Định nghĩa tasks: description, depends_on, expected_output
 │   │
-│   ├── pipeline.yaml                # Squads, thresholds, enabled agents, tool config
+│   ├── pipeline.md                # Squads, thresholds, enabled agents, tool config
 │   └── specification.md             # Đặc tả hệ thống (input cho Requirement Specialist)
 │
 ├── src/                             # ĐỘNG CƠ THỰC THI
@@ -104,12 +104,8 @@ agentic_cicd_project/
 │       ├── reporter.py              # Rich terminal output (colors, panels, squad info)
 │       └── logger.py                # Ghi log luồng suy nghĩ agent vào logs/
 │
-├── hooks/
-│   └── pre-push                     # Shell script cài vào .git/hooks/
-│
-└── tests/
-    ├── test_agents.py               # Test skill loading, pipeline config, task ordering
-    └── test_tools.py                # Test sandboxing tools
+└── hooks/
+    └── pre-push                     # Shell script cài vào .git/hooks/
 ```
 
 ## Cài đặt
@@ -119,38 +115,40 @@ agentic_cicd_project/
 ```bash
 git clone <repo-url>
 cd agentic_cicd_project
-
-python -m venv .venv
-source .venv/bin/activate        # Linux/Mac
-# .venv\Scripts\activate         # Windows
-
-pip install -r requirements.txt
+bash install.sh
 ```
 
-### 2. Cấu hình API Key
+`install.sh` tự động thực hiện toàn bộ:
 
-```bash
-cp .env.example .env
+- Tạo virtual environment `.venv` và cài dependencies
+- Tạo `.env` từ `.env.example`
+- Cài git pre-push hook
+
+### 2. Điền API Key
+
+Mở `.env` vừa được tạo và điền key:
+
 ```
-
-Mở `.env` và thêm:
-
-```
+LLM_MODEL=anthropic/claude-sonnet-4-6
 ANTHROPIC_API_KEY=sk-ant-your-key-here
-GITHUB_TOKEN=ghp_your-token-here     # (optional, cho --pr mode)
-GITHUB_REPO=owner/repo-name          # (optional, cho --pr mode)
+
+# Hoặc dùng Gemini:
+# LLM_MODEL=gemini/gemini-2.0-flash
+# GEMINI_API_KEY=your-gemini-key
 ```
 
-### 3. Cài Git Hook
+### 3. Thêm đặc tả và pipeline vào dự án cần review
 
-```bash
-cp hooks/pre-push .git/hooks/pre-push
-chmod +x .git/hooks/pre-push
+Đặt 2 file này vào **thư mục gốc** của dự án cần kiểm duyệt:
+
+```
+myproject/
+├── specification.md   ← mô tả yêu cầu nghiệp vụ
+├── pipeline.md        ← cấu hình agents và ngưỡng điểm
+└── src/
 ```
 
-### 4. Tùy chỉnh đặc tả
-
-Sửa `config/specification.md` theo đặc tả dự án của bạn.
+Tham khảo mẫu tại `config/specification.md` và `config/pipeline.md`.
 
 ## Cách sử dụng
 
@@ -181,61 +179,55 @@ python main.py --pr 42
 python main.py --file src/auth.py --debug
 ```
 
-### Chạy tests
-
-```bash
-pytest tests/ -v
-```
-
 ## 4 Squads — 7 Agents
 
 ### Squad 1: The Brain (Điều phối)
 
-| Agent | Nhiệm vụ |
-|---|---|
+| Agent                      | Nhiệm vụ                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Requirement Specialist** | Đọc đặc tả, trích xuất thành `business_rules.json` (Given-When-Then). Nếu spec mơ hồ → đánh dấu AMBIGUOUS, không tự đoán. |
-| **Orchestrator** | Phân phối tasks, thu thập kết quả, ra quyết định Merge/Block. Bắt buộc chờ QA Reviewer trước khi merge. |
+| **Orchestrator**           | Phân phối tasks, thu thập kết quả, ra quyết định Merge/Block. Bắt buộc chờ QA Reviewer trước khi merge.                   |
 
 ### Squad 2: Technical Testing
 
-| Agent | Nhiệm vụ |
-|---|---|
-| **Code Review** | Chạy linter + test runner thực tế. Pass chỉ hợp lệ nếu có stdout chứa "X tests passed". |
-| **Security Scout** | Quét SAST, tìm hardcoded secrets, ánh xạ OWASP/CWE. Mọi secret lộ = CRITICAL. |
-| **Performance Architect** | Phân tích Big O, N+1 query, vòng lặp nguy hiểm. Không giả định quy mô dữ liệu. |
+| Agent                     | Nhiệm vụ                                                                                |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| **Code Review**           | Chạy linter + test runner thực tế. Pass chỉ hợp lệ nếu có stdout chứa "X tests passed". |
+| **Security Scout**        | Quét SAST, tìm hardcoded secrets, ánh xạ OWASP/CWE. Mọi secret lộ = CRITICAL.           |
+| **Performance Architect** | Phân tích Big O, N+1 query, vòng lặp nguy hiểm. Không giả định quy mô dữ liệu.          |
 
 ### Squad 3: Experience & Business
 
-| Agent | Nhiệm vụ |
-|---|---|
-| **Functional & UAT** | Đối chiếu code vs spec từng RULE_ID. Bắt buộc dry-run mô phỏng, không chấp nhận "tên hàm đúng = Pass". |
-| **Compatibility & UI** | Visual regression qua Playwright. Kiểm tra DOM, console errors, accessibility. |
+| Agent                  | Nhiệm vụ                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Functional & UAT**   | Đối chiếu code vs spec từng RULE_ID. Bắt buộc dry-run mô phỏng, không chấp nhận "tên hàm đúng = Pass". |
+| **Compatibility & UI** | Visual regression qua Playwright. Kiểm tra DOM, console errors, accessibility.                         |
 
 ### Squad 4: The Gatekeeper
 
-| Agent | Nhiệm vụ |
-|---|---|
+| Agent           | Nhiệm vụ                                                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | **QA Reviewer** | Thẩm phán độc lập. Kiểm định chéo, kiểm tra bằng chứng, quyền phủ quyết (1 Fail = toàn bộ Fail). Không phải thư ký tóm tắt — là KIỂM TOÁN VIÊN. |
 
 ## Cơ chế Anti-Rationalization
 
 Mỗi agent có bảng **"Ngụy biện / Phản bác"** trong skill file để ngăn AI tự biện minh:
 
-| Ngụy biện | Phản bác |
-|---|---|
-| "Code đổi tên biến, chắc an toàn, Pass luôn" | Mọi thay đổi đều phải chạy test. Pass chỉ hợp lệ khi có stdout. |
-| "Semgrep báo lỗi nhưng thư viện đã tự sanitize" | Không override SAST tool trừ khi có `// nosec` được giải thích. |
-| "Hàm tên đúng nghiệp vụ, Pass Rule đó" | Tên hàm ≠ logic. Bắt buộc dry-run: Input → Output → So sánh spec. |
-| "Các agent khác đã Pass, bỏ qua QA cho nhanh" | Không có QA_APPROVED → Orchestrator KHÔNG được merge. |
+| Ngụy biện                                       | Phản bác                                                          |
+| ----------------------------------------------- | ----------------------------------------------------------------- |
+| "Code đổi tên biến, chắc an toàn, Pass luôn"    | Mọi thay đổi đều phải chạy test. Pass chỉ hợp lệ khi có stdout.   |
+| "Semgrep báo lỗi nhưng thư viện đã tự sanitize" | Không override SAST tool trừ khi có `// nosec` được giải thích.   |
+| "Hàm tên đúng nghiệp vụ, Pass Rule đó"          | Tên hàm ≠ logic. Bắt buộc dry-run: Input → Output → So sánh spec. |
+| "Các agent khác đã Pass, bỏ qua QA cho nhanh"   | Không có QA_APPROVED → Orchestrator KHÔNG được merge.             |
 
 ## Cấu hình nâng cao
 
-### Ngưỡng điểm (`config/pipeline.yaml`)
+### Ngưỡng điểm (`config/pipeline.md`)
 
 ```yaml
 thresholds:
   code_review: 7.0
-  security: 8.0        # Bảo mật yêu cầu cao nhất
+  security: 8.0 # Bảo mật yêu cầu cao nhất
   performance: 6.0
   functional_uat: 7.0
   compatibility_ui: 6.0
@@ -246,7 +238,7 @@ thresholds:
 
 ```yaml
 enabled_agents:
-  compatibility_ui_agent: false   # Tắt nếu project không có frontend
+  compatibility_ui_agent: false # Tắt nếu project không có frontend
 ```
 
 ### Đổi model
@@ -263,20 +255,20 @@ CLAUDE_MODEL=claude-haiku-4-5    # Nhanh nhất, rẻ nhất
 
 1. Tạo file `config/skills/new_agent_skill.md` (theo template skill hiện có)
 2. Thêm entry vào `config/tasks/pr_scan.yaml`
-3. Thêm agent key vào `config/pipeline.yaml` → `enabled_agents`
+3. Thêm agent key vào `config/pipeline.md` → `enabled_agents`
 4. (Optional) Thêm tools mới vào `src/tools/` nếu cần
 
 **Không cần sửa code Python** — chỉ cần sửa config files.
 
 ## Tech Stack
 
-| Component | Technology |
-|---|---|
-| AI Framework | CrewAI |
-| LLM | Claude (Anthropic) |
-| Language | Python 3.10+ |
-| Git Integration | Git Hooks (pre-push) |
-| GitHub API | PyGithub |
-| Terminal UI | Rich |
-| SAST | Semgrep (optional) |
-| Visual Testing | Playwright (optional) |
+| Component       | Technology            |
+| --------------- | --------------------- |
+| AI Framework    | CrewAI                |
+| LLM             | Claude (Anthropic)    |
+| Language        | Python 3.10+          |
+| Git Integration | Git Hooks (pre-push)  |
+| GitHub API      | PyGithub              |
+| Terminal UI     | Rich                  |
+| SAST            | Semgrep (optional)    |
+| Visual Testing  | Playwright (optional) |

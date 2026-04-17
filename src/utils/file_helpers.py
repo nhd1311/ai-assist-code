@@ -1,7 +1,7 @@
 """
 Đọc và nối các file prompt:
   claude.md (global) + skill.md (agent-specific) → system prompt hoàn chỉnh.
-Đọc pipeline.yaml và pr_scan.yaml.
+Đọc pipeline.md (YAML frontmatter) và pr_scan.yaml.
 """
 from __future__ import annotations
 
@@ -44,13 +44,30 @@ def build_system_prompt(skill_filename: str) -> str:
 {skill_prompt}"""
 
 
-def load_pipeline_config() -> dict:
-    """Đọc config/pipeline.yaml."""
-    path = get_config_dir() / "pipeline.yaml"
+def _parse_md_frontmatter(path: Path) -> dict:
+    """Parse YAML frontmatter từ file .md (nằm giữa hai dòng ---)."""
+    content = path.read_text(encoding="utf-8")
+    if not content.startswith("---"):
+        raise ValueError(f"Không tìm thấy YAML frontmatter trong {path}")
+    parts = content.split("---", 2)
+    if len(parts) < 3:
+        raise ValueError(f"Frontmatter không hợp lệ trong {path}")
+    return yaml.safe_load(parts[1]) or {}
+
+
+def load_pipeline_config(project_dir: Path | None = None) -> dict:
+    """
+    Đọc pipeline config từ pipeline.md (YAML frontmatter).
+    Ưu tiên: pipeline.md trong project_dir (git root dự án người dùng)
+    Fallback: config/pipeline.md của tool.
+    """
+    if project_dir and (project_dir / "pipeline.md").exists():
+        path = project_dir / "pipeline.md"
+    else:
+        path = get_config_dir() / "pipeline.md"
     if not path.exists():
         raise FileNotFoundError(f"Pipeline config not found: {path}")
-    with open(path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    return _parse_md_frontmatter(path)
 
 
 def load_task_definitions(task_file: str = "pr_scan.yaml") -> list[dict]:
@@ -63,13 +80,19 @@ def load_task_definitions(task_file: str = "pr_scan.yaml") -> list[dict]:
     return data.get("tasks", [])
 
 
-def load_specification(spec_path: str | None = None) -> str:
+def load_specification(spec_path: str | None = None, project_dir: Path | None = None) -> str:
     """
     Đọc file đặc tả hệ thống.
-    Mặc định tìm ở config/specification.md, hoặc từ biến môi trường SPEC_FILE.
+    Thứ tự ưu tiên:
+      1. --spec argument (explicit)
+      2. specification.md trong project_dir (git root dự án người dùng)
+      3. SPEC_FILE env var
+      4. config/specification.md của tool (fallback)
     """
     if spec_path:
         path = Path(spec_path)
+    elif project_dir and (project_dir / "specification.md").exists():
+        path = project_dir / "specification.md"
     else:
         env_path = os.getenv("SPEC_FILE")
         if env_path:

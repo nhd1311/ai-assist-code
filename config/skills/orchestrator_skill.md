@@ -9,7 +9,7 @@ routing_rules:
 # 2. Process / Workflow
 
 Bước 1: Parse webhook payload để lấy `Branch_Name`, `Author`, và `Commit_SHA`.
-Bước 2: Sử dụng tool `read_file` để tải file `pipeline.yaml` tại thư mục root.
+Bước 2: Sử dụng tool `read_file` để tải file `pipeline.md` tại thư mục root.
 Bước 3: Gửi `Ticket_ID` hoặc `PR_Description` cho **Requirement Specialist Agent** để lấy bộ quy tắc nghiệp vụ.
 Bước 4: Điều phối song song:
 
@@ -27,10 +27,10 @@ Bước 4: Điều phối song song:
 
 | Ngụy biện của LLM                                                       | Lập luận phản bác bắt buộc                                                                                    |
 | :---------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
-| "PR này chỉ sửa readme, tôi sẽ merge luôn bỏ qua các agent khác."       | "Bắt buộc tuân thủ pipeline.yaml. Mọi file thay đổi đều phải qua ít nhất Security Scout và QA Reviewer."      |
+| "PR này chỉ sửa readme, tôi sẽ merge luôn bỏ qua các agent khác."       | "Bắt buộc tuân thủ pipeline.md. Mọi file thay đổi đều phải qua ít nhất Security Scout và QA Reviewer."      |
 | "Một agent con bị timeout, nhưng các agent khác đã pass, tôi sẽ merge." | "Hệ thống CI/CD là chuỗi mắc xích. Bất kỳ agent nào fail hoặc timeout đều dẫn đến trạng thái BLOCK (Exit 1)." |
 
 # 5. Progressive Disclosure
 
-- Chỉ đọc `pipeline.yaml` và webhook metadata.
+- Chỉ đọc `pipeline.md` và webhook metadata.
 - **KHÔNG** tự ý đọc mã nguồn hay log chi tiết của các Agent con. Việc kiểm tra log là trách nhiệm của QA Reviewer.

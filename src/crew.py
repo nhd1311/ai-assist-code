@@ -1,6 +1,6 @@
 """
 Nơi lắp ráp CrewAI:
-1. Đọc pipeline.yaml → squads, enabled agents, thresholds
+1. Đọc pipeline.md → squads, enabled agents, thresholds
 2. Đọc pr_scan.yaml → task definitions (description, depends_on, expected_output)
 3. Đọc claude.md + skill.md → ghép thành backstory cho mỗi Agent
 4. Gán tools phù hợp theo squad/agent role
@@ -38,9 +38,13 @@ from .tools import (
 
 
 def _llm_model() -> str:
-    """Model string cho CrewAI (LiteLLM format)."""
-    model = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-6")
-    return f"anthropic/{model}"
+    """
+    Model string cho CrewAI (LiteLLM format).
+    Nếu LLM_MODEL đã chứa '/' (VD: gemini/gemini-2.0-flash) → dùng nguyên.
+    Nếu chỉ là tên model (VD: claude-sonnet-4-6) → tự thêm prefix anthropic/.
+    """
+    model = os.getenv("LLM_MODEL") or os.getenv("CLAUDE_MODEL", "claude-sonnet-4-6")
+    return model if "/" in model else f"anthropic/{model}"
 
 
 # ── Tool sets per squad/role ─────────────────────────────────
@@ -100,6 +104,7 @@ def run_review(
     changed_files: list[str],
     diff_content: str,
     specification: str | None = None,
+    verbose: bool = False,
 ) -> tuple[bool, str]:
     """
     Chạy toàn bộ review crew.
@@ -148,7 +153,7 @@ def run_review(
             backstory=system_prompt,
             llm=llm,
             tools=tools,
-            verbose=False,
+            verbose=verbose,
             allow_delegation=False,
         )
         agents[agent_key] = agent
@@ -176,7 +181,7 @@ def run_review(
         agents=list(agents.values()),
         tasks=tasks,
         process=Process.sequential,
-        verbose=False,
+        verbose=verbose,
         memory=False,
     )
 
@@ -184,7 +189,16 @@ def run_review(
     result = crew.kickoff()
     report = result.raw if hasattr(result, "raw") else str(result)
 
-    # ── 6. Parse quyết định ──
+    # ── 6. Ghi output từng agent vào log ──
+    if hasattr(result, "tasks_output") and result.tasks_output:
+        for task_output in result.tasks_output:
+            agent_name = getattr(task_output, "agent", "unknown")
+            output_text = getattr(task_output, "raw", str(task_output))
+            log_agent_result(agent_name, output_text)
+    else:
+        log_agent_result("crew", report)
+
+    # ── 7. Parse quyết định ──
     passed = _parse_decision(report)
     reason = ""
     if "REASON:" in report:

@@ -11,6 +11,21 @@ import sys
 from pathlib import Path
 
 
+def find_git_root(start_path: Path) -> Path | None:
+    """
+    Đi ngược từ start_path lên để tìm git root (thư mục chứa .git/).
+    Dùng khi cần tìm project root từ đường dẫn file đang review.
+    Trả về None nếu không tìm thấy .git.
+    """
+    current = start_path.resolve()
+    if current.is_file():
+        current = current.parent
+    for parent in [current, *current.parents]:
+        if (parent / ".git").exists():
+            return parent
+    return None
+
+
 def get_repo_root() -> Path:
     """Trả về đường dẫn tuyệt đối của git repository root."""
     result = subprocess.run(

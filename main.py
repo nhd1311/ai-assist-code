@@ -26,6 +26,7 @@ load_dotenv()
 sys.path.insert(0, str(Path(__file__).parent))
 
 from src.utils.git_utils import (
+    find_git_root,
     get_repo_root,
     get_changed_files,
     get_diff_content,
@@ -42,6 +43,8 @@ def main() -> int:
     parser.add_argument("--diff", "-d", help="Review từ file .patch / .diff")
     parser.add_argument("--pr", help="Review một GitHub Pull Request (số PR)")
     parser.add_argument("--spec", help="Đường dẫn file đặc tả (thay vì dùng mặc định)")
+    parser.add_argument("--project-dir", help="Folder gốc dự án cần review (để tìm specification.md và pipeline.md)")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Hiện output từng agent real-time")
     parser.add_argument("--debug", action="store_true", help="Hiện traceback chi tiết")
     parser.add_argument("--hook", action="store_true", help="Chế độ git hook (đọc stdin)")
 
@@ -55,6 +58,11 @@ def main() -> int:
     # ── Xác định nguồn input ──
     changed_files: list[str] = []
     diff_content: str = ""
+    project_dir = None
+
+    # Explicit --project-dir override
+    if args.project_dir:
+        project_dir = Path(args.project_dir).resolve()
 
     if args.hook or (not args.file and not args.diff and not args.pr and not sys.stdin.isatty()):
         # ── Chế độ 1: Git pre-push hook ──
@@ -79,6 +87,9 @@ def main() -> int:
         if not file_path.exists():
             print_error(f"File không tồn tại: {args.file}")
             return 1
+        # Auto-detect project root từ git repo của file đang review
+        if project_dir is None:
+            project_dir = find_git_root(file_path)
         content = file_path.read_text(encoding="utf-8")
         diff_content = f"# FILE: {args.file}\n\n{content}"
         changed_files = [args.file]
@@ -88,10 +99,10 @@ def main() -> int:
         return 1
 
     # ── Load spec ──
-    spec_text = load_specification(args.spec)
+    spec_text = load_specification(args.spec, project_dir)
 
     # ── Chạy review ──
-    return _execute_review(changed_files, diff_content, spec_text, args)
+    return _execute_review(changed_files, diff_content, spec_text, args, project_dir)
 
 
 def _run_hook_mode(args: argparse.Namespace) -> int:
@@ -106,9 +117,12 @@ def _run_hook_mode(args: argparse.Namespace) -> int:
     repo_root = get_repo_root()
     changed_files = get_changed_files(base_ref, head_ref, repo_root)
     diff_content = get_diff_content(base_ref, head_ref, repo_root)
-    spec_text = load_specification(args.spec if hasattr(args, "spec") else None)
 
-    return _execute_review(changed_files, diff_content, spec_text, args)
+    # project_dir = git root của repo đang được push (dự án người dùng)
+    project_dir = Path(args.project_dir).resolve() if getattr(args, "project_dir", None) else repo_root
+    spec_text = load_specification(getattr(args, "spec", None), project_dir)
+
+    return _execute_review(changed_files, diff_content, spec_text, args, project_dir)
 
 
 def _run_pr_mode(args: argparse.Namespace) -> int:
@@ -124,8 +138,9 @@ def _run_pr_mode(args: argparse.Namespace) -> int:
             return 1
 
         changed_files = [f"PR #{args.pr}"]
-        spec_text = load_specification(args.spec if hasattr(args, "spec") else None)
-        return _execute_review(changed_files, diff_content, spec_text, args)
+        project_dir = Path(args.project_dir).resolve() if getattr(args, "project_dir", None) else None
+        spec_text = load_specification(getattr(args, "spec", None), project_dir)
+        return _execute_review(changed_files, diff_content, spec_text, args, project_dir)
 
     except ImportError:
         print_error("Cần cài PyGithub: pip install PyGithub")
@@ -137,17 +152,18 @@ def _execute_review(
     diff_content: str,
     spec_text: str,
     args: argparse.Namespace,
+    project_dir: Path | None = None,
 ) -> int:
     """Thực hiện review và in kết quả."""
     from src.utils.file_helpers import load_pipeline_config
 
-    pipeline_cfg = load_pipeline_config()
+    pipeline_cfg = load_pipeline_config(project_dir)
     project_name = pipeline_cfg.get("project", {}).get("name", "Project")
 
     print_banner(project_name, changed_files)
 
     try:
-        passed, report = run_review(changed_files, diff_content, spec_text)
+        passed, report = run_review(changed_files, diff_content, spec_text, verbose=args.verbose)
     except KeyboardInterrupt:
         print_error("Review bị ngắt bởi người dùng.")
         return 1
