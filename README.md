@@ -115,14 +115,20 @@ agentic_cicd_project/
 ```bash
 git clone <repo-url>
 cd agentic_cicd_project
+
+# Windows
+python install.py
+
+# Linux / macOS
 bash install.sh
 ```
 
-`install.sh` tự động thực hiện toàn bộ:
+Script tự động thực hiện toàn bộ:
 
 - Tạo virtual environment `.venv` và cài dependencies
 - Tạo `.env` từ `.env.example`
-- Cài git pre-push hook
+- Hỏi đường dẫn dự án cần kiểm duyệt → cài git hook vào đó
+- Copy mẫu `specification.md` và `pipeline.md` vào dự án
 
 ### 2. Điền API Key
 
@@ -152,9 +158,7 @@ Tham khảo mẫu tại `config/specification.md` và `config/pipeline.md`.
 
 ## Cách sử dụng
 
-### Tự động qua Git Hook
-
-Sau khi cài hook, mỗi lần `git push` sẽ tự động kích hoạt review:
+Sau khi cài đặt, mỗi lần `git push` sẽ tự động kích hoạt review:
 
 ```bash
 git push origin feature/my-branch
@@ -163,20 +167,11 @@ git push origin feature/my-branch
 # → FAIL: push bị chặn, hiển thị lỗi cần sửa
 ```
 
-### Chạy thủ công
+Xem output chi tiết từng agent:
 
 ```bash
-# Review một file cụ thể
-python main.py --file src/auth.py
-
-# Review từ file diff/patch
-python main.py --diff changes.patch
-
-# Review từ GitHub Pull Request
-python main.py --pr 42
-
-# Bật debug mode
-python main.py --file src/auth.py --debug
+# Trong hooks/pre-push, thêm flag --verbose
+python main.py --verbose
 ```
 
 ## 4 Squads — 7 Agents

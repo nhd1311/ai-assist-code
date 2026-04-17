@@ -25,7 +25,7 @@ from .utils.file_helpers import (
     build_system_prompt,
     load_pipeline_config,
     load_task_definitions,
-    load_specification,
+
 )
 from .utils.logger import log_agent_start, log_agent_result, log_decision
 from .tools import (
@@ -113,9 +113,9 @@ def run_review(
         (passed, report) — passed=True → cho phép push (Exit 0)
     """
     # ── 1. Load config ──
-    pipeline_cfg = load_pipeline_config()
+    pipeline_cfg = load_pipeline_config()  # luôn load từ config/ của tool
     task_defs = load_task_definitions()
-    spec_text = specification or load_specification()
+    spec_text = specification or ""
     thresholds = pipeline_cfg.get("thresholds", {})
     enabled_agents = pipeline_cfg.get("enabled_agents", {})
 

@@ -37,18 +37,14 @@ else
 fi
 echo -e "  ${GREEN}✓ Python: ${PYTHON_BIN}${RESET}"
 
-# ── Bước 2: Tạo virtualenv nếu chưa có ──────────────────────
+# ── Bước 2: Tạo virtualenv và cài dependencies ───────────────
 echo -e "  [2/4] Kiểm tra virtual environment..."
 if [ ! -d "${REPO_ROOT}/.venv" ]; then
     echo -e "  ${YELLOW}→ Tạo .venv...${RESET}"
     "${PYTHON_BIN}" -m venv "${REPO_ROOT}/.venv"
-    PYTHON_BIN="${REPO_ROOT}/.venv/bin/python"
     echo -e "  ${GREEN}✓ Đã tạo .venv${RESET}"
-else
-    echo -e "  ${GREEN}✓ .venv đã tồn tại${RESET}"
 fi
 
-# Cài dependencies
 echo -e "  ${YELLOW}→ Cài dependencies...${RESET}"
 "${REPO_ROOT}/.venv/bin/pip" install -q -r "${REPO_ROOT}/requirements.txt"
 echo -e "  ${GREEN}✓ Dependencies đã cài${RESET}"
@@ -65,16 +61,47 @@ else
     echo -e "  ${GREEN}✓ .env đã tồn tại${RESET}"
 fi
 
-# ── Bước 4: Cài git hook ─────────────────────────────────────
-echo -e "  [4/4] Cài đặt git pre-push hook..."
-if [ ! -d "${REPO_ROOT}/.git" ]; then
-    echo -e "  ${RED}[ERROR] Không tìm thấy .git — hãy chạy script này trong git repository${RESET}"
-    exit 1
-fi
+# ── Bước 4: Cài hook vào dự án cần kiểm duyệt ───────────────
+echo -e "  [4/4] Cài git hook vào dự án cần kiểm duyệt..."
+echo ""
+echo -e "  Nhập đường dẫn đến dự án bạn muốn kiểm duyệt."
+echo -e "  ${YELLOW}(Để trống nếu muốn cài sau)${RESET}"
+echo -n "  Đường dẫn: "
+read -r TARGET_PROJECT
 
-git -C "${REPO_ROOT}" config core.hooksPath hooks
-chmod +x "${REPO_ROOT}/hooks/pre-push"
-echo -e "  ${GREEN}✓ Git hook đã được cài (dùng core.hooksPath)${RESET}"
+if [ -z "${TARGET_PROJECT}" ]; then
+    echo -e "  ${YELLOW}→ Bỏ qua. Bạn có thể cài hook sau bằng lệnh:${RESET}"
+    echo -e "  ${CYAN}  bash install.sh${RESET}"
+else
+    # Resolve absolute path
+    TARGET_PROJECT="$(cd "${TARGET_PROJECT}" 2>/dev/null && pwd || echo "")"
+
+    if [ -z "${TARGET_PROJECT}" ]; then
+        echo -e "  ${RED}[ERROR] Đường dẫn không tồn tại.${RESET}"
+        exit 1
+    fi
+
+    if [ ! -d "${TARGET_PROJECT}/.git" ]; then
+        echo -e "  ${RED}[ERROR] Không tìm thấy .git trong ${TARGET_PROJECT}${RESET}"
+        echo -e "  ${YELLOW}  Hãy chắc chắn đây là một git repository.${RESET}"
+        exit 1
+    fi
+
+    # Copy hook và thay __TOOL_DIR__ bằng đường dẫn thật
+    HOOK_DEST="${TARGET_PROJECT}/.git/hooks/pre-push"
+    sed "s|__TOOL_DIR__|${REPO_ROOT}|g" "${REPO_ROOT}/hooks/pre-push" > "${HOOK_DEST}"
+    chmod +x "${HOOK_DEST}"
+
+    echo -e "  ${GREEN}✓ Hook đã được cài vào: ${TARGET_PROJECT}/.git/hooks/pre-push${RESET}"
+
+    # Nhắc tạo specification.md và pipeline.md nếu chưa có
+    if [ ! -f "${TARGET_PROJECT}/specification.md" ]; then
+        echo -e "  ${YELLOW}→ Chưa có specification.md — copy mẫu từ config/specification.md${RESET}"
+        cp "${REPO_ROOT}/config/specification.md" "${TARGET_PROJECT}/specification.md"
+        echo -e "  ${GREEN}✓ Đã tạo ${TARGET_PROJECT}/specification.md (hãy chỉnh theo dự án của bạn)${RESET}"
+    fi
+    echo -e "  ${YELLOW}→ Bạn cũng có thể tạo pipeline.md để mô tả workflow/conventions của team (tùy chọn)${RESET}"
+fi
 
 # ── Xong ─────────────────────────────────────────────────────
 echo ""
@@ -82,6 +109,8 @@ echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━
 echo -e "${GREEN}  Cài đặt hoàn tất!                                  ${RESET}"
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 echo ""
-echo -e "  Từ giờ mỗi lần ${CYAN}git push${RESET} sẽ tự động kích hoạt AI review."
-echo -e "  Chạy thủ công:  ${CYAN}python main.py --file <path/to/file>${RESET}"
+if [ -n "${TARGET_PROJECT:-}" ]; then
+    echo -e "  Từ giờ mỗi lần ${CYAN}git push${RESET} trong ${CYAN}${TARGET_PROJECT}${RESET}"
+    echo -e "  sẽ tự động kích hoạt AI Code Review."
+fi
 echo ""

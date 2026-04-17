@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Git Pre-Push Hook — AI Code Review Gate
-# Cài đặt: cp hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+# File này được tạo tự động bởi install.py — không sửa tay.
 # =============================================================================
 
 set -euo pipefail
@@ -12,7 +12,8 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 RESET='\033[0m'
 
-REPO_ROOT="$(git rev-parse --show-toplevel)"
+# Đường dẫn đến tool (được install.py điền vào khi cài)
+TOOL_DIR="__TOOL_DIR__"
 
 echo ""
 echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
@@ -20,24 +21,21 @@ echo -e "${CYAN}       AI Code Review Gate — Powered by Claude       ${RESET}"
 echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 echo ""
 
-# Tìm Python
-PYTHON_BIN=""
-if [ -f "${REPO_ROOT}/.venv/bin/python" ]; then
-    PYTHON_BIN="${REPO_ROOT}/.venv/bin/python"
-elif [ -f "${REPO_ROOT}/venv/bin/python" ]; then
-    PYTHON_BIN="${REPO_ROOT}/venv/bin/python"
-elif command -v python3 &>/dev/null; then
-    PYTHON_BIN="python3"
-elif command -v python &>/dev/null; then
-    PYTHON_BIN="python"
+# Tìm Python — hỗ trợ cả Windows (.venv/Scripts) và Linux/Mac (.venv/bin)
+if [ -f "${TOOL_DIR}/.venv/Scripts/python.exe" ]; then
+    PYTHON_BIN="${TOOL_DIR}/.venv/Scripts/python.exe"
+elif [ -f "${TOOL_DIR}/.venv/bin/python" ]; then
+    PYTHON_BIN="${TOOL_DIR}/.venv/bin/python"
 else
-    echo -e "${RED}[ERROR] Python not found.${RESET}" >&2
+    echo -e "${RED}[ERROR] Không tìm thấy Python trong .venv${RESET}" >&2
+    echo -e "${RED}        Hãy chạy lại: python install.py${RESET}" >&2
     exit 1
 fi
 
-# Kiểm tra .env
-if [ ! -f "${REPO_ROOT}/.env" ]; then
-    echo -e "${YELLOW}[WARN] .env not found. Copy .env.example to .env and set ANTHROPIC_API_KEY${RESET}" >&2
+# Kiểm tra .env trong thư mục tool
+if [ ! -f "${TOOL_DIR}/.env" ]; then
+    echo -e "${YELLOW}[WARN] Chưa có .env. Hãy tạo file .env trong:${RESET}" >&2
+    echo -e "${YELLOW}       ${TOOL_DIR}/.env${RESET}" >&2
     exit 1
 fi
 
@@ -48,9 +46,12 @@ if [ -z "${STDIN_DATA}" ]; then
     exit 0
 fi
 
-# Chạy review
-cd "${REPO_ROOT}"
-echo "${STDIN_DATA}" | "${PYTHON_BIN}" main.py --hook
+# Capture project dir trước khi cd sang tool
+PROJECT_DIR="$(git rev-parse --show-toplevel)"
+
+# Chạy review — cd về tool dir để load đúng config
+cd "${TOOL_DIR}"
+echo "${STDIN_DATA}" | REVIEW_PROJECT_DIR="${PROJECT_DIR}" "${PYTHON_BIN}" "${TOOL_DIR}/main.py"
 EXIT_CODE=$?
 
 if [ ${EXIT_CODE} -eq 0 ]; then
